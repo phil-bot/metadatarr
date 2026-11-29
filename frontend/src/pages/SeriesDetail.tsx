@@ -224,7 +224,7 @@ function SourceSearch({ seriesId, seasons }: { seriesId: number; seasons: number
 
   return (
     <>
-      <p className="small">Fragt die aktiven Quellen nur auf deinen Knopfdruck ab. Es werden keine Daten geschrieben.</p>
+      <p className="small">Fragt die aktiven Quellen nur auf deinen Knopfdruck ab. Gefundene Vorschläge werden lokal gespeichert; an Quellen oder TVDB wird nichts geschrieben.</p>
       <div className="row-actions">
         <label className="field">
           <span>Umfang</span>

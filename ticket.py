@@ -10,7 +10,7 @@ from quellen import PLACEHOLDER_EN, tmdb_get
 from speicher import cache_get_raw, cache_put, db_exec, db_insert
 from tvdb import TvdbError, statuses, submit_ticket
 from ui import esc, page
-from vorschlaege import busy_ids, clean_title, suggestion_map, ticket_links
+from vorschlaege import busy_ids, clean_title, is_orphan, known_source_ids, suggestion_map, ticket_links
 
 SUMMARY_MAX = 75  # Feldlimit „Issue Summary“ im TVDB-Formular
 SUBMIT_LOCK = threading.Lock()  # verhindert doppeltes Einreichen durch Doppelklick
@@ -71,16 +71,21 @@ def create_ticket(s, season, lang):
     Gibt (Ticket-ID oder None, Meldung) zurück."""
     sid = s["id"]
     busy = busy_ids(ticket_links(sid), lang)
-    picked = []
+    known = known_source_ids()
+    picked, skipped = [], 0
     for (sn, ep), rs in sorted(suggestion_map(sid).items()):
         if sn != season:
             continue
         for r in rs:
+            if r["marked"] and is_orphan(r["source"], known):
+                skipped += 1  # Markierung einer gelöschten Quelle: nie in ein Ticket übernehmen
+                continue
             if r["marked"] and r["id"] not in busy:
                 picked.append((ep, r))
                 break
+    hint = f" {skipped} Markierung(en) gelöschter Quellen übersprungen." if skipped else ""
     if not picked:
-        return None, f"Keine markierten Folgen für ein Ticket {LANG_NAME[lang]} in Staffel {season}."
+        return None, f"Keine markierten Folgen für ein Ticket {LANG_NAME[lang]} in Staffel {season}.{hint}"
     text, html, hints = ticket_build(s, season, picked, lang)
     now = time.time()
     tid = db_insert(
@@ -100,7 +105,7 @@ def create_ticket(s, season, lang):
         db_exec("UPDATE suggestion SET marked = 0 WHERE id = ?", (r["id"],))
     from core.candidates import sync_candidate_states
     sync_candidate_states(series_id=sid, season=season)
-    return tid, f"Entwurf {ticket_label({'id': tid, 'tvdb_no': None})} ({LANG_NAME[lang]}) mit {len(picked)} Folge(n) erstellt."
+    return tid, f"Entwurf {ticket_label({'id': tid, 'tvdb_no': None})} ({LANG_NAME[lang]}) mit {len(picked)} Folge(n) erstellt.{hint}"
 
 
 def ticket_status(tid, aktion):

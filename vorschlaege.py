@@ -1,9 +1,34 @@
 """tba-tickets – Suchkette und Aktionen auf Vorschläge (Haken, Verwerfen, Bearbeiten)."""
 import re
+import sqlite3
 from config import TITLE_SUFFIX_REGEX
 from plugins.registry import SOURCES
 from plugins.sources import context_for_source, source_credentials_configured, source_enabled
+import speicher
 from speicher import BUSY_SQL, db_exec, store_suggestions
+
+
+ORPHAN_MESSAGE = ("Die Quelle dieses Vorschlags wurde gelöscht. Der Vorschlag bleibt als Herkunftsnachweis "
+                  "sichtbar, kann aber nicht markiert werden.")
+# Vorschläge aus gelöschten deklarativen Quellen: nur Herkunftsnachweis, nie markier- oder ticketfähig.
+LIVE_SOURCE_SQL = ("(suggestion.source NOT LIKE 'decl-%' OR suggestion.source IN (SELECT id FROM source_config))")
+
+
+class SuggestionRefused(ValueError):
+    """Aktion auf einen Vorschlag wurde abgelehnt. Die Meldung erscheint in der Oberfläche."""
+
+
+def known_source_ids():
+    return {r["id"] for r in db_exec("SELECT id FROM source_config", fetch=True)}
+
+
+def is_orphan(source, known=None):
+    """True, wenn der Vorschlag zu einer deklarativen Quelle gehört, die es nicht mehr gibt."""
+    if not (source or "").startswith("decl-"):
+        return False
+    if known is None:
+        known = known_source_ids()
+    return source not in known
 
 
 SE_IN_TITLE = re.compile(r"\s*\(S\d+\s*/\s*E\d+\)", re.IGNORECASE)
@@ -105,12 +130,15 @@ def accept_high(sid, season):
     unberührt. Es entsteht noch kein Ticket. Gibt die Anzahl markierter Folgen zurück."""
     busy = busy_both(ticket_links(sid))
     rows = db_exec(
-        "SELECT id, episode, status, level, marked FROM suggestion WHERE series_id = ? AND season = ? "
+        "SELECT id, episode, status, level, marked, source FROM suggestion WHERE series_id = ? AND season = ? "
         "ORDER BY episode, id",
         (sid, season), fetch=True,
     )
+    known = known_source_ids()
     by_ep = {}
     for r in rows:
+        if is_orphan(r["source"], known):
+            continue  # Vorschläge gelöschter Quellen sind weder Haken- noch Übernahmekandidaten
         by_ep.setdefault(r["episode"], []).append(r)
     count, skip_mark, skip_busy = 0, 0, 0
     for ep, rs in by_ep.items():
@@ -129,7 +157,7 @@ def accept_high(sid, season):
         db_exec("UPDATE suggestion SET marked = 1 WHERE id = ?", (pick["id"],))
         db_exec(
             "UPDATE suggestion SET status = 'verworfen' WHERE series_id = ? AND season = ? AND episode = ? "
-            "AND status = 'offen' AND id <> ? AND id NOT IN (" + BUSY_SQL + ")",
+            "AND status = 'offen' AND id <> ? AND " + LIVE_SOURCE_SQL + " AND id NOT IN (" + BUSY_SQL + ")",
             (sid, season, ep, pick["id"]),
         )
         count += 1
@@ -152,6 +180,8 @@ def suggestion_action(sug_id, form):
     action = form_value(form, "aktion")
     sid, season, episode = r["series_id"], r["season"], r["episode"]
     busy = sug_id in busy_ids(ticket_links(sid))
+    if action == "toggle" and r["status"] == "offen" and not r["marked"] and is_orphan(r["source"]):
+        raise SuggestionRefused(ORPHAN_MESSAGE)
     if action == "toggle" and r["status"] == "offen":
         if r["marked"]:
             db_exec("UPDATE suggestion SET marked = 0 WHERE id = ?", (sug_id,))
@@ -159,7 +189,8 @@ def suggestion_action(sug_id, form):
             # Je Folge höchstens ein Haken; andere offene Vorschläge der Folge werden verworfen.
             db_exec(
                 "UPDATE suggestion SET marked = 0, status = 'verworfen' WHERE series_id = ? AND season = ? "
-                "AND episode = ? AND id <> ? AND marked = 0 AND status = 'offen' AND id NOT IN (" + BUSY_SQL + ")",
+                "AND episode = ? AND id <> ? AND marked = 0 AND status = 'offen' AND " + LIVE_SOURCE_SQL
+                + " AND id NOT IN (" + BUSY_SQL + ")",
                 (sid, season, episode, sug_id),
             )
             db_exec("UPDATE suggestion SET marked = 1 WHERE id = ?", (sug_id,))
@@ -179,3 +210,91 @@ def suggestion_map(sid):
     for r in rows:
         out.setdefault((r["season"], r["episode"]), []).append(r)
     return out
+
+
+# Bereinigung verwaister Vorschläge: entfernt Vorschläge gelöschter Quellen einer Serie samt Kandidatenwerten.
+# Geschützt bleiben Vorschläge in einem Ticket (auch abgeschlossenen), bearbeitete Vorschläge und Kandidatenwerte,
+# auf die ein behaltener Wert verweist.
+def _chunks(values, size=500):
+    values = list(values)
+    for i in range(0, len(values), size):
+        yield values[i:i + size]
+
+
+def _marks(values):
+    return ",".join("?" * len(values))
+
+
+def orphan_plan(sid):
+    """Was die Bereinigung für eine Serie entfernen würde. Schreibt nichts."""
+    known = known_source_ids()
+    sugs = db_exec(
+        "SELECT id, source, edited, id IN (SELECT suggestion_id FROM ticket_item) AS in_ticket "
+        "FROM suggestion WHERE series_id = ?", (sid,), fetch=True,
+    )
+    orphan = {r["id"]: r for r in sugs if is_orphan(r["source"], known)}
+    in_ticket = {i for i, r in orphan.items() if r["in_ticket"]}
+    edited = {i for i, r in orphan.items() if r["edited"] and i not in in_ticket}
+    deletable = set(orphan) - in_ticket - edited
+    initial = len(deletable)
+    cands = {r["id"]: r for r in db_exec(
+        "SELECT id, suggestion_id, source_id, derived_from_id, superseded_by FROM candidate_value "
+        "WHERE series_id = ?", (sid,), fetch=True,
+    )}
+    doomed = {}
+    for cid, c in cands.items():
+        if c["suggestion_id"] is not None:
+            if c["suggestion_id"] in deletable:
+                doomed[cid] = c
+        elif is_orphan(c["source_id"], known):
+            doomed[cid] = c
+    # Ein behaltener Wert darf nicht auf einen zu löschenden zeigen. Dann bleibt dessen Vorschlag ganz erhalten.
+    while True:
+        kept = [cands[cid] for cid in cands if cid not in doomed]
+        refs = {x for c in kept for x in (c["derived_from_id"], c["superseded_by"]) if x in doomed}
+        if not refs:
+            break
+        for ref in refs:
+            c = doomed.pop(ref, None)
+            if c is None or c["suggestion_id"] is None:
+                continue
+            deletable.discard(c["suggestion_id"])
+            for k in [k for k, v in doomed.items() if v["suggestion_id"] == c["suggestion_id"]]:
+                del doomed[k]
+    return {
+        "gefunden": len(orphan), "geloescht": len(deletable), "im_ticket": len(in_ticket),
+        "bearbeitet": len(edited), "verweis": initial - len(deletable), "kandidaten": len(doomed),
+        "sugg_ids": sorted(deletable), "cand_ids": sorted(doomed),
+    }
+
+
+def cleanup_orphans(sid):
+    """Entfernt die Vorschläge gelöschter Quellen einer Serie laut orphan_plan und hält das im Audit-Protokoll fest.
+    Ticket- und Bearbeitungsschutz gelten auch in der SQL-Bedingung, falls sich der Stand zwischen Plan und Lauf ändert."""
+    from core.audit import record as audit_record
+    plan = orphan_plan(sid)
+    if not plan["sugg_ids"] and not plan["cand_ids"]:
+        return plan
+    with speicher.DB_LOCK:
+        con = sqlite3.connect(speicher.DB_PATH, timeout=10)
+        try:
+            with con:
+                for part in _chunks(plan["sugg_ids"]):
+                    con.execute(
+                        f"DELETE FROM suggestion WHERE id IN ({_marks(part)}) AND edited = 0 "
+                        "AND id NOT IN (SELECT suggestion_id FROM ticket_item)", part,
+                    )
+                for part in _chunks(plan["cand_ids"]):
+                    gone = (f"id IN ({_marks(part)}) AND (suggestion_id IS NULL "
+                            "OR suggestion_id NOT IN (SELECT id FROM suggestion))")
+                    con.execute(f"DELETE FROM candidate_state WHERE candidate_id IN "
+                                f"(SELECT id FROM candidate_value WHERE {gone})", part)
+                    con.execute(f"DELETE FROM candidate_value WHERE {gone}", part)
+        finally:
+            con.close()
+    audit_record(
+        "vorschlaege.verwaiste_bereinigt", "series", str(sid),
+        after={k: plan[k] for k in ("gefunden", "geloescht", "im_ticket", "bearbeitet", "verweis", "kandidaten")},
+        db_path=speicher.DB_PATH,
+    )
+    return plan

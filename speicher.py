@@ -108,10 +108,11 @@ def store_suggestions(series_id, source, rows, season=None):
         db_exec(f"DELETE FROM suggestion WHERE series_id = ? AND source = ? AND season = ? "
                 f"AND status = 'offen' AND {keep}", (series_id, source, season))
     for r in rows:
+        # Option A: Eine Sperre durch Haken oder Ticket gilt nur für Vorschläge derselben Quelle.
         decided = db_exec(
-            "SELECT 1 FROM suggestion WHERE series_id = ? AND season = ? AND episode = ? "
+            "SELECT 1 FROM suggestion WHERE series_id = ? AND season = ? AND episode = ? AND source = ? "
             "AND (marked = 1 OR id IN (" + BUSY_SQL + "))",
-            (series_id, r["season"], r["episode"]),
+            (series_id, r["season"], r["episode"], r["source"]),
             fetch=True,
         )
         if decided:

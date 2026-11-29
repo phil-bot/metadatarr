@@ -1,6 +1,6 @@
 # Projektstand: Metadatarr (vormals TBA-Tickets für TheTVDB)
 
-**Zuletzt aktualisiert:** 27.11.2026 (Sitzung 33: Phase 5, deklarativer Quellen-Editor, im Arbeitsbaum umgesetzt, Tests 143/143 laut Sandbox, nicht im Browser oder Docker geprüft; zuvor Sitzung 32: Phase-4-Korrekturen im Frontend umgesetzt; laut Nutzer erfolgreich geprüft: `npm install`, `npm run build` mit Vite 6.4.5, `npm audit` ohne Befund, `docker compose build` und Sichtprüfung auf dem Handy; offen bleibt nur der Schreibtest im Dev-Proxy. Phase 3 gemergt und laut Nutzer in CI, Tests und lokalem NAS-Container erfolgreich geprüft; kein neuer Release bestätigt)
+**Zuletzt aktualisiert:** 27.11.2026 (Sitzung 34: Bereinigung verwaister Vorschläge (Punkt I in 3a) umgesetzt, Sandbox-Tests 159/159 und 71/71, Neubau durch Nutzer offen; zuvor Sitzung 33: Phase 5, deklarativer Quellen-Editor, im Arbeitsbaum umgesetzt, Tests 143/143 laut Sandbox, nicht im Browser oder Docker geprüft; zuvor Sitzung 32: Phase-4-Korrekturen im Frontend umgesetzt; laut Nutzer erfolgreich geprüft: `npm install`, `npm run build` mit Vite 6.4.5, `npm audit` ohne Befund, `docker compose build` und Sichtprüfung auf dem Handy; offen bleibt nur der Schreibtest im Dev-Proxy. Phase 3 gemergt und laut Nutzer in CI, Tests und lokalem NAS-Container erfolgreich geprüft; kein neuer Release bestätigt)
 **Übergabedokument:** `HANDOFF.md` enthält historischen Kontext; maßgeblich für den aktuellen Stand sind `PROJEKTSTAND.md` und `README.md`.
 
 ---
@@ -240,6 +240,22 @@ Historischer Hinweis (Sitzungen 2–13): In früheren Bash-Arbeitskopien waren `
 | E   | Folgenzahl pro Ticket                                                                                | ✅      | Entscheidung Nutzer: keine Aufteilung, **ein Ticket pro Staffel** (Chunking entfällt)                                                                                               |
 | F   | Beschreibungen aus der Mediathek                                                                     | ✅      | Entscheidung Nutzer: Schalter einbauen (voll, gekürzt oder keine). Korrigiert (Sitzung 7): Im Ticket vollständig (Nutzer-Antwort, ersetzt „gekürzt“). Die Oberfläche bleibt gekürzt |
 
+
+---
+
+## 3a. Geplante Nacharbeiten Phase 5 (Nutzerfreigabe 29.11.2026)
+
+| #   | Punkt | Status | Umfang |
+| --- | ----- | ------ | ------ |
+| G | Vorschläge gelöschter Quellen dürfen nicht mehr markiert und nicht in Tickets übernommen werden. Anlass: Testlauf 29.11.2026, Serie 231, Staffel 21; die markierten Folgen 4 und 5 stammten von der gelöschten Testquelle `decl-testquelle-lokal-16e445`. | ✅ | `vorschlaege.py`, `ticket.py`, Regressionstests (9 neu); Umgesetzt in der Arbeitskopie, Neubau durch Nutzer ausstehend. Annahme: Vorschläge gelöschter Quellen bleiben sichtbar als Herkunftsnachweis, sind aber nicht markier- und nicht ticketfähig; ein bereits gesetzter Haken darf entfernt werden. |
+| H | Option A: Die Sperre durch bestehende Tickets oder Markierungen gilt nur für Vorschläge derselben Quelle. Neue Quellen werden nicht mehr still verworfen. Anlass: Testlauf 29.11.2026; `store_suggestions` übersprang jede Folge mit Ticket, unabhängig von der Quelle, und die Suche meldete trotzdem „9 gefunden“. | ✅ | `speicher.py` (Prüfung „entschieden“ auf `source` begrenzt), Regressionstest (in `test_phase5_regression.py`); Umgesetzt in der Arbeitskopie, Neubau durch Nutzer ausstehend |
+| I | Bereinigung verwaister Vorschläge (Nutzerfreigabe „bereinigung einbauen“). Auf jeder Staffelseite erscheint „🧹 Verwaiste entfernen (N)“, nur wenn N > 0. Entfernt werden Vorschläge gelöschter Quellen dieser Serie samt ihren Kandidatenwerten. Geschützt bleiben Vorschläge in einem Ticket (auch in einem nicht erfolgreichen), bearbeitete Vorschläge und Kandidatenwerte, auf die ein behaltener Wert über `derived_from_id` oder `superseded_by` verweist. Ohne Bestätigung im Dialog passiert nichts. Audit-Eintrag `vorschlaege.verwaiste_bereinigt` nur bei Änderung. Pro Serie, nicht global; kein JSON-Endpunkt. | ✅ | `vorschlaege.py` (`orphan_plan`, `cleanup_orphans`), `web.py` (Knopf, POST-Route `/series/<id>/verwaiste-bereinigen`, Meldung), `tests/test_phase5_cleanup.py` (7 neu). Sandbox: `unittest` 159 OK, `test_tba.py` 71/71. Neubau und Sichtprüfung durch Nutzer ausstehend. |
+
+**Entschieden (Sitzung 34):** Verwaiste Vorschläge werden per Aktion je Serie bereinigt (Punkt I). Die Annahme aus G bleibt: Vorschläge gelöschter Quellen dienen als Herkunftsnachweis, bis der Nutzer sie bereinigt.
+
+**Testanweisungen Punkt I (Nutzer):** (1) Neubau. (2) Staffelseite einer Serie mit gelöschter Testquelle öffnen; der Knopf „Verwaiste entfernen (N)“ erscheint. (3) Knopf ohne Bestätigung abbrechen: nichts ändert sich. (4) Erneut auslösen und bestätigen: die Waisen verschwinden, die Meldung nennt die Behaltenen (Ticket, bearbeitet, Verweise). (5) Vorschläge in Tickets und bearbeitete bleiben sichtbar. (6) Zweiter Lauf zeigt keinen Knopf mehr (N = 0). (7) Audit-Eintrag `vorschlaege.verwaiste_bereinigt` in der Datenbank vorhanden. (8) Im Container: `python3 -m unittest discover -s tests` (159 OK) und `test_tba.py` (71/71).
+
+**Stand der Testreihe Phase 5 (29.11.2026, laut Nutzer):** Anlegen, Test, Vorschau, Freigabe und Aktivieren sowie Tests A bis E bestanden. Regression F: automatische Tests mit Abhängigkeiten aus `requirements.txt` `unittest` 143 OK und `test_tba.py` 71/71; eingebaute Quellen liefern Treffer; keine Fehler 5xx in den Logs; Markieren funktioniert. Offen in F: Ticket für Staffel 21 mit markierten Folgen. Die Oberflächentests G und der Schreibtest H.1 wurden laut Nutzer positiv bestätigt (H.2 `npx tsc --noEmit` ohne Fehler, Docker-Build mit Phase 5 erfolgreich). Nach Umsetzung von G, H und der Bereinigung (Punkt I, Sitzung 34, Arbeitskopie): Tests `unittest` 159 OK und `test_tba.py` 71/71 in der Sandbox; Tests 6 bis 8 (Sperre gelöschter Quellen, Option A, Regression) sowie Neubau durch den Nutzer stehen aus. Optional offen: H.3 (Tracemalloc) und eine echte Quelle, nur nach ausdrücklicher Zustimmung.
 
 ---
 

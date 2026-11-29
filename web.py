@@ -21,7 +21,7 @@ from speicher import STATUSES, cache_get_raw, db_exec
 from ticket import (LANG_NAME, create_ticket, render_ticket_page, report_csv, status_chip, ticket_label, ticket_list,
                     ticket_name, ticket_refresh_one, ticket_status, ticket_submit, ticket_text)
 from ui import de_date, esc, icon, page, poster, render_error, set_path
-from vorschlaege import accept_high, busy_both, busy_ids, clean_title, form_value, search_chain, search_series, suggestion_action, suggestion_map, ticket_links
+from vorschlaege import SuggestionRefused, accept_high, busy_both, busy_ids, cleanup_orphans, clean_title, form_value, orphan_plan, search_chain, search_series, suggestion_action, suggestion_map, ticket_links
 
 
 FLASH = {}
@@ -430,6 +430,22 @@ def season_numbers(s):
     return sorted({e["season"] for e in s["tba"]})
 
 
+def orphan_result_text(plan):
+    """Meldung nach der Bereinigung: was entfernt wurde und was bewusst erhalten bleibt."""
+    text = (f"{plan['geloescht']} Vorschläge gelöschter Quellen entfernt."
+            if plan["geloescht"] else "Keine Vorschläge gelöschter Quellen zum Entfernen.")
+    behalten = []
+    if plan["im_ticket"]:
+        behalten.append(f"{plan['im_ticket']} in einem Ticket")
+    if plan["bearbeitet"]:
+        behalten.append(f"{plan['bearbeitet']} bearbeitet")
+    if plan["verweis"]:
+        behalten.append(f"{plan['verweis']} wegen Verweisen")
+    if behalten:
+        text += " Behalten: " + ", ".join(behalten) + "."
+    return text
+
+
 def season_bars(sid, seasons, current, n_tba, n_hoch, n_marked):
     """Oben: Staffelauswahl. Unten (klebend): Aktionen für die Staffel."""
     opts = "".join(
@@ -458,7 +474,20 @@ def season_bars(sid, seasons, current, n_tba, n_hoch, n_marked):
         f"{' disabled' if not n_marked[lang] else ''}>🎫 {label} ({n_marked[lang]})</button></form>"
         for lang, label in (("de", "Deutsch"), ("en", "Englisch"))
     )
-    bottom = f"<div class='actbar' role='group' aria-label='Aktionen für diese Staffel'>{search}{mark}{tickets}</div>"
+    orphan = ""
+    n_orphan = orphan_plan(sid)["geloescht"]
+    if n_orphan:
+        question = (f"{n_orphan} Vorschläge gelöschter Quellen endgültig entfernen? "
+                    "Vorschläge in Tickets und bearbeitete bleiben erhalten.")
+        orphan = (
+            f"<form method='post' action='/series/{sid}/verwaiste-bereinigen?staffel={current}' "
+            f"onsubmit=\"return confirm('{question}')\">"
+            "<input type='hidden' name='bestaetigt' value='ja'>"
+            "<button class='btn quiet' title='Vorschläge entfernen, deren Quelle gelöscht wurde. "
+            "Vorschläge in Tickets und bearbeitete bleiben.'>🧹 Verwaiste entfernen "
+            f"({n_orphan})</button></form>"
+        )
+    bottom = f"<div class='actbar' role='group' aria-label='Aktionen für diese Staffel'>{search}{mark}{orphan}{tickets}</div>"
     return top, bottom
 
 
@@ -803,7 +832,15 @@ class Handler(BaseHTTPRequestHandler):
         return self._redirect(base)
 
     def _suggestion(self, sug_id, form):
-        sid = suggestion_action(sug_id, form)
+        try:
+            sid = suggestion_action(sug_id, form)
+        except SuggestionRefused as exc:
+            row = db_exec("SELECT series_id, season, episode FROM suggestion WHERE id = ?", (sug_id,), fetch=True)
+            if not row:
+                return self._send(404, page("Nicht gefunden", "<h1>Vorschlag nicht gefunden</h1>"))
+            flash_set(row[0]["series_id"], str(exc))
+            r = row[0]
+            return self._redirect(f"/series/{r['series_id']}/staffel/{r['season']}#e{r['season']}-{r['episode']}")
         if sid is None:
             return self._send(404, page("Nicht gefunden", "<h1>Vorschlag nicht gefunden</h1>"))
         row = db_exec("SELECT season, episode FROM suggestion WHERE id = ?", (sug_id,), fetch=True)
@@ -861,6 +898,16 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/ticket/(\d+)/status", parsed.path)
         if match:
             return self._ticket_status(int(match.group(1)), form)
+        match = re.fullmatch(r"/series/(\d+)/verwaiste-bereinigen", parsed.path)
+        if match:
+            sid = int(match.group(1))
+            staffel = urllib.parse.parse_qs(parsed.query).get("staffel", [""])[0]
+            if form_value(form, "bestaetigt") != "ja":
+                flash_set(sid, "Nicht bestätigt, es wurde nichts entfernt.")
+            else:
+                flash_set(sid, orphan_result_text(cleanup_orphans(sid)))
+            target = f"/series/{sid}/staffel/{staffel}" if staffel.isdigit() else f"/series/{sid}"
+            return self._redirect(target)
         match = re.fullmatch(r"/vorschlag/(\d+)", parsed.path)
         if match:
             return self._suggestion(int(match.group(1)), form)
