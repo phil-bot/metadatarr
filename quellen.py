@@ -25,6 +25,7 @@ DEFAULT_SOURCE_HOSTS = {
     "tmdb": ("api.themoviedb.org",),
     "fernsehserien": ("www.fernsehserien.de",),
     "deepl": ("api-free.deepl.com", "api.deepl.com"),
+    "tvdb": ("api4.thetvdb.com",),
 }
 
 

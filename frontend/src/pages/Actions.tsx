@@ -5,6 +5,7 @@ import { formatTs } from "../lib/format";
 import type { ActionInfo, Msg, Ticket } from "../lib/types";
 import { ticketStatusLabel } from "./Tickets";
 import { ErrorBox, Link, Loading, Notice, PageHeader } from "../components/ui";
+import { TvdbTranslationPanel } from "../components/TvdbTranslationPanel";
 
 type Preview = {
   previewId: string;
@@ -40,7 +41,8 @@ export default function Actions() {
       const result = await apiWrite<Preview>("POST", "/api/v1/actions/tvdb-ticket/preview", { ticketId });
       setPreview(result);
       // Der Schlüssel gehört zu genau dieser Vorschau; er verhindert doppelte Einreichungen.
-      setIdempotencyKey(`ui.${result.previewId.slice(0, 24)}.${Date.now().toString(36)}`);
+      // Der Server erlaubt nur A-Z, a-z, 0-9, Punkt, Doppelpunkt und Bindestrich; Unterstriche aus der ID werden entfernt.
+      setIdempotencyKey(`ui.${result.previewId.replace(/[^A-Za-z0-9]/g, "").slice(0, 24)}.${Date.now().toString(36)}`);
     } catch (cause) {
       setMsg({ tone: "error", text: errorMessage(cause) });
     } finally {
@@ -153,6 +155,7 @@ export default function Actions() {
           </div>
         </section>
       )}
+      <TvdbTranslationPanel />
     </>
   );
 }

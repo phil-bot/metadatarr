@@ -78,6 +78,17 @@ class PluginRegistry:
         with self._lock:
             return tuple(self._plugins.keys())
 
+    def unregister(self, key):
+        """Remove a plugin so a conditionally enabled plugin leaves the registry again (Phase 6)."""
+        with _CLAIM_LOCK:
+            with self._lock:
+                plugin = self._plugins.pop(key, None)
+                if plugin is not None:
+                    plugin_type = plugin if isinstance(plugin, type) else type(plugin)
+                    if _CLAIMS.get(plugin_type) == self.name:
+                        _CLAIMS.pop(plugin_type, None)
+        return plugin
+
 
 _CLAIM_LOCK = threading.RLock()
 _CLAIMS = {}

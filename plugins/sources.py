@@ -17,6 +17,7 @@ _SOURCE_HTTP = SafeHTTPClient()
 _ENV_SECRET_SLOTS = {
     ("tmdb", "api_key"): "TMDB_API_KEY",
     ("deepl", "api_key"): "DEEPL_API_KEY",
+    ("tvdb", "api_key"): "TVDB_API_KEY",
 }
 
 
@@ -67,7 +68,7 @@ def source_enabled(source_id, nightly=False):
 
 def source_credentials_configured(source_id):
     """Return whether a source's scoped credential is available without exposing its value."""
-    slot = {"tmdb": "api_key", "deepl": "api_key"}.get(source_id)
+    slot = {"tmdb": "api_key", "deepl": "api_key", "tvdb": "api_key"}.get(source_id)
     return True if slot is None else ScopedSourceSecrets(source_id).configured(slot)
 
 

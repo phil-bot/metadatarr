@@ -234,6 +234,9 @@ def dispatch_phase3(handler, method, path, body=None):
     from api.sources_editor import dispatch_sources_editor
     if dispatch_sources_editor(handler, method, path, body):
         return True
+    from api.phase6 import dispatch_phase6
+    if dispatch_phase6(handler, method, path, body):
+        return True
     if method == "GET":
         if path == "/api/v1/tickets":
             return _reply(handler, 200, {"items": _ticket_list()})

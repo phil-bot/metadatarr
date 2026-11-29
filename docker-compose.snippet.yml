@@ -27,6 +27,7 @@ services:
       - DEEPL_API_KEY=${DEEPL_APIKEY}
       - TVDB_USER=${TVDB_USER}
       - TVDB_PASSWORD=${TVDB_PASSWORD}
+      - TVDB_API_KEY=${TVDB_APIKEY}
       - METADATARR_SECRET_KEY=${METADATARR_SECRET_KEY}
     volumes:
       - ${DOCKER}/tba-tickets/data:/data

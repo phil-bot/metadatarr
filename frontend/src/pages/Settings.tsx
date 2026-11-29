@@ -5,6 +5,7 @@ import { langLabel, parseLanguages } from "../lib/format";
 import { useInventory } from "../lib/inventory";
 import type { Msg, RuleInfo } from "../lib/types";
 import { Empty, ErrorBox, Loading, Notice, PageHeader } from "../components/ui";
+import { TvdbReadPanel } from "../components/TvdbReadPanel";
 
 const FIELD_LABEL: Record<string, string> = {
   "series.title": "Serientitel",
@@ -33,6 +34,7 @@ export default function Settings() {
       <p className="intro">
         Diese Werte speichert Metadatarr lokal. Sonarr wird dabei nie verändert.
       </p>
+      <TvdbReadPanel />
 
       <section className="panel">
         <h2>Globale Zielsprachen</h2>

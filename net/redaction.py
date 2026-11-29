@@ -53,7 +53,7 @@ class Redactor:
     def register_environment(self):
         """Nimmt nur Werte bekannter Secret-Variablen auf, ohne sie auszugeben."""
         for name in (
-            "SONARR_API_KEY", "TMDB_API_KEY", "DEEPL_API_KEY", "TVDB_USER", "TVDB_PASSWORD",
+            "SONARR_API_KEY", "TMDB_API_KEY", "DEEPL_API_KEY", "TVDB_API_KEY", "TVDB_USER", "TVDB_PASSWORD",
             "METADATARR_SECRET_KEY",
         ):
             self.register(os.environ.get(name))
