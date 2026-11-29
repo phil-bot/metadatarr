@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyTheme, readTheme, type ThemeChoice } from "./lib/theme";
 import { usePath } from "./lib/router";
 import { Link } from "./components/ui";
@@ -66,9 +66,24 @@ export default function App() {
   const path = usePath();
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const closeMenu = () => {
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  };
 
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => setMenuOpen(false), [path]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   const current = NAV.find((item) => item.to === path)?.label ?? "Seite nicht gefunden";
   useEffect(() => {
@@ -100,11 +115,13 @@ export default function App() {
           </ul>
         </nav>
       </aside>
+      {menuOpen && <div className="menu-backdrop" onClick={closeMenu} aria-hidden="true" />}
       <div className="content">
         <header className="topbar">
           <button
             type="button"
             className="menu-toggle"
+            ref={menuButtonRef}
             aria-expanded={menuOpen}
             aria-controls="site-nav"
             onClick={() => setMenuOpen((value) => !value)}

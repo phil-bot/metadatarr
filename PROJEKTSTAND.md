@@ -1,6 +1,6 @@
 # Projektstand: Metadatarr (vormals TBA-Tickets für TheTVDB)
 
-**Zuletzt aktualisiert:** 11.11.2026 (Phase 3 gemergt und laut Nutzer in CI, Tests und lokalem NAS-Container erfolgreich geprüft; kein neuer Release bestätigt)
+**Zuletzt aktualisiert:** 27.11.2026 (Sitzung 32: Phase-4-Korrekturen im Frontend umgesetzt; Build, Docker und Sichtprüfung offen. Phase 3 gemergt und laut Nutzer in CI, Tests und lokalem NAS-Container erfolgreich geprüft; kein neuer Release bestätigt)
 **Übergabedokument:** `HANDOFF.md` enthält historischen Kontext; maßgeblich für den aktuellen Stand sind `PROJEKTSTAND.md` und `README.md`.
 
 ---
@@ -10,10 +10,12 @@
 **Phase 4 – Frontend-Grundgerüst (Stand: Code geschrieben, nicht gebaut):**
 - ✅ **Agent:** Vollständige React-Oberfläche unter `frontend/src/` geschrieben: Übersicht, Serien (inkl. Detail), Fehlende Metadaten, Quellen, Tickets (inkl. Detail), TVDB-Aktionen (Vorschau, Bestätigung, Einreichung), Einstellungen (Zielsprachen, Platzhalterregeln), Diagnose. Routen unter `/app/`.
 - ✅ **Geprüft in der Sandbox:** esbuild-Bündelung; TypeScript-Strictprüfung gegen Shim (17 Implicit-any-Warnungen im Shim sind Artefakte); 26 Logik-/Render-Prüfungen; SSR-Render aller 11 Routen.
-- ⚠️ **Nicht geprüft:** `npm run build` mit echten Abhängigkeiten, Docker-Build, Sichtprüfung Handy/Desktop, `@types/react` fehlt in der Sandbox.
-- ⚠️ **Bekannte Lücken:** kein JSON-Endpunkt für Vorschläge/Kandidaten (nur HTML-Liste unter `/series/{id}/staffel`); kein Diagnose-Endpunkt; Aktion „TVDB-Ticket“ nur serverseitig aktivierbar; Vite-Dev-Proxy mit `changeOrigin` kann Schreibzugriffe wegen Origin/Host ablehnen.
+- ✅ **Nutzer (npm run build):** TypeScript-Prüfung und Vite-Build laufen durch (44 Module, Bundle 188 kB, gzip 58 kB). Korrektur: `SeriesDetail.tsx` enthielt zunächst die Einstellungsseite und wurde ersetzt.
+- ⚠️ **Nicht geprüft:** Docker-Build, Sichtprüfung Handy/Desktop, `npm install` und `npm run build` mit Vite 6.4.5. `npm audit` meldet laut Nutzer eine Lücke mit hohem Schweregrad; vermutlich GHSA-587h-7wmj-h5pm, durch Vite 6.4.5 abgedeckt (Ausgabe steht aus).
+- ⚠️ **Bekannte Lücken:** kein JSON-Endpunkt für Vorschläge/Kandidaten (nur HTML-Liste unter `/series/{id}/staffel`); kein Diagnose-Endpunkt; Aktion „TVDB-Ticket“ nur serverseitig aktivierbar; Vite-Dev-Proxy: `changeOrigin` entfernt, `/poster` und `/health` ergänzt (Sitzung 32); Schreibzugriffe im Dev-Modus gegen die Origin-/Host-Prüfung noch nicht getestet.
 - ⚠️ **Aufräumen:** Beim Schreiben entstand versehentlich `frontend/src/pages/SeriesDetail (2).tsx` (Dublette). Nicht verwendet; vom Nutzer manuell löschen.
-- ➡️ **Nächster Schritt, Nutzer:** `cd frontend && npm install && npm run build`, danach `docker compose build`; Sichtprüfung auf Handy und Desktop mit Screenshots zurückmelden.
+- ➡️ **Nächster Schritt, Nutzer:** im Ordner `frontend/` `npm install`, `npm run build` und `npm audit --audit-level=high` ausführen und die Ausgaben schicken; `docker compose build`; Screenshots von Handy und Desktop für Übersicht, Serien, Serienseite, Fehlende Metadaten, Quellen, Tickets, TVDB-Aktionen, Einstellungen und Diagnose nachreichen; im Dev-Modus (`npm run dev`) einen Schreibzugriff testen, damit die Origin-/Host-Prüfung über den Proxy geprüft ist. Die Dublette `SeriesDetail (2).tsx` ist laut `list` nicht mehr im Projektordner.
+- ➡️ **Nächster Schritt, Agent:** Bei Rückmeldung der Build-, Audit- und Screenshot-Ergebnisse nachbessern. Ohne neue Rückmeldung keine offene Agent-Aufgabe.
 
 **Aktueller Stand (11.11.2026):**
 - ✅ **Nutzer:** Phase‑3-PR gemergt; der PR-ausgelöste GitHub-CI-Lauf war erfolgreich. Für diesen Lauf wurde kein Tag erstellt.
@@ -73,6 +75,8 @@
 **Sitzung 27 – Phase-1-Abnahmelücken (09.11.2026):** `tests/test_phase1.py` wurde von 10 auf 25 Prüfungen erweitert. Abgedeckt sind jetzt drei Legacy-Schemastände, Daten-/Ticket-/Status-Erhalt, Backup/WAL/Indizes, Idempotenz und Rollback; beim SafeHTTP-Client erlaubte und gesperrte Ziele, Prüfung aller DNS-Antworten, gepinnte Auflösung, Weiterleitungen samt Credential-Entfernung, Antwortheader-Redaktion, Timeout und Größenlimits; außerdem Secret-Kanarien in API, Audit, Cache und Konfigurationsanzeige sowie API-Body-, Origin-, CSRF- und Sitzungslimits. `speicher.py` redigiert Cache-Schlüssel und -Werte beim Schreiben, Lesen und beim Start auch in vorhandenen Cache-Einträgen. `net/http_client.py` redigiert zurückgegebene Antwortheader. Eine zunächst strengere Loopback-Sperre wurde zurückgenommen, weil sie freigegebene lokale Ziele und Regressionstests brach; Loopback bleibt nur bei `allow_private` zulässig.
 
 Verifiziert: Phase-1-Suite **25/25**, bestehende `test_tba.py` **69/69**, Python-Kompilierung in der strukturierten Arbeitskopie, YAML/JSON-Syntax, keine `package-lock.json`, Marken-SVGs byte-identisch. Lokaler TypeScript-/Vite-Build ist wegen hier nicht installierter Frontend-Abhängigkeiten nicht verifizierbar; Docker-Daemon und Docker-Socket fehlen, GitHub-CI wurde nicht ausgeführt. **Die Phase-1-Codeprüfungen sind geschlossen, aber Phase 1 wird erst nach erfolgreichem CI-Lauf und Docker-Build abgenommen.** `METADATARR_SECRET_KEY` bleibt nur als Umgebungsvariablen-Referenz; `UMSETZUNGSPLAN.md`, Compose-Datei und SVG-Originale blieben unverändert.
+
+**Sitzung 32 – Phase-4-Korrekturen (27.11.2026; umgesetzt, nicht gebaut):** Vier Befunde aus der Code-Durchsicht umgesetzt; Sichtprüfung im Browser war nicht möglich (kein NAS-Zugriff, kein Chromium). Farbschema: `color-scheme: dark` nur bei Dunkel-Modus. Folgentabelle (≤ 640 px): Beschriftung oberhalb des Inhalts. Mobiles Menü: Backdrop, Escape schließt mit Fokusrückgabe, geschlossene Seitenleiste nicht fokussierbar. Dev-Proxy: `changeOrigin` entfernt, `/poster` und `/health` ergänzt; Host bleibt `0.0.0.0` (LAN). Vite auf 6.4.5 angehoben (Freigabe „6.4.4 oder neuer“; 6.4.5 ist auf GitHub veröffentlicht und schließt laut Renovate-/Dependabot-Hinweisen zusätzlich GHSA-8g5g-mxqh-grgj). Geändert: `frontend/src/styles.css`, `frontend/src/App.tsx`, `frontend/vite.config.ts`, `frontend/package.json`. Nicht geprüft: `npm install`, `npm run build`, Docker-Build, Browser, `npm audit`-Ausgabe. Dublette `SeriesDetail (2).tsx` laut Ordnerabfrage nicht mehr vorhanden.
 
 **Status-Legende:** ⬜ offen · 🔄 in Arbeit · ✅ erledigt · ⛔ blockiert · ❓ wartet auf Nutzer · ⚠️ Problem
 
