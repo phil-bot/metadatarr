@@ -83,13 +83,34 @@ def _origin_parts(url):
     return parsed, host, port
 
 
+_NAT64_NET = ipaddress.ip_network("64:ff9b::/96")
+_SIX_TO_FOUR_NET = ipaddress.ip_network("2002::/16")
+_IPV4_COMPAT_NET = ipaddress.ip_network("::/96")
+
+
+def _embedded_ipv4(ip):
+    """IPv4-Adresse, die in einer IPv6-Adresse steckt (mapped, NAT64, 6to4, IPv4-kompatibel) oder None."""
+    if ip.ipv4_mapped:
+        return ip.ipv4_mapped
+    value = int(ip)
+    if ip in _NAT64_NET:
+        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
+    if ip in _SIX_TO_FOUR_NET:
+        return ipaddress.IPv4Address((value >> 80) & 0xFFFFFFFF)
+    if ip in _IPV4_COMPAT_NET and value > 1:
+        return ipaddress.IPv4Address(value & 0xFFFFFFFF)
+    return None
+
+
 def _safe_ip(address, profile):
     try:
         ip = ipaddress.ip_address(address.split("%", 1)[0])
     except ValueError:
         raise NetworkPolicyError("DNS lieferte eine ungültige Zieladresse.") from None
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None:
+            ip = embedded
     if ip.is_unspecified or ip.is_multicast or ip.is_link_local or ip.is_reserved:
         raise NetworkPolicyError("Das aufgelöste Ziel ist reserviert oder nicht zulässig.")
     if any(ip.version == network.version and ip in network for network in _METADATA_IPS):

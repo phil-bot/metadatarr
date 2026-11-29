@@ -16,6 +16,10 @@ def clean_title(text):
 
 
 def _source_rows(source, series, eps, season=None, force=False):
+    if source.startswith("decl-"):
+        from plugins.declarative import DeclarativeSourcePlugin, declarative_query
+        query = declarative_query(source, series, eps, season=season)
+        return DeclarativeSourcePlugin().fetch(context_for_source(source), query)
     plugin = SOURCES.get(source)
     if plugin is None:
         raise RuntimeError("Die konfigurierte Quelle ist nicht registriert.")

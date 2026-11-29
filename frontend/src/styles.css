@@ -232,6 +232,15 @@ input[type="search"] { min-height: 42px; padding: 0 10px; border: 1px solid var(
   .grow { min-width: 100%; }
 }
 
+/* Quellen-Editor: Formularfelder, Schrittnavigation, Dateiauswahl (Phase 5). */
+.field-label { font-weight: 700; color: var(--ink); }
+.input { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; width: 100%; box-sizing: border-box; }
+.input:focus-visible, .file-button:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+textarea.input { min-height: 96px; }
+.steps { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.file-button { position: relative; cursor: pointer; }
+.block { display: block; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

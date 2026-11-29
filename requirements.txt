@@ -1,2 +1,6 @@
 # cryptography 50.0.1 — Apache-2.0 OR BSD-3-Clause; AES-GCM und HKDF für SecretStore.
 cryptography==50.0.1
+# beautifulsoup4 4.14.3 — MIT; statisches HTML-Parsen mit html.parser für css:-Selektoren in deklarativen Quellen (F.5).
+beautifulsoup4==4.14.3
+# soupsieve 2.8.4 — MIT; CSS-Selektor-Engine von beautifulsoup4 (feste Transitiv-Abhängigkeit).
+soupsieve==2.8.4

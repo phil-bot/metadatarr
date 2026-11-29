@@ -125,3 +125,88 @@ export type SearchResult = {
 };
 
 export type Msg = { tone: "ok" | "warn" | "error"; text: string };
+
+export type MappingEntry = {
+  field: string;
+  language: string;
+  from: string;
+  transform: (string | { op: string; [key: string]: unknown })[];
+};
+
+export type DeclDefinition = {
+  schemaVersion: number;
+  name: string;
+  description: string;
+  languages: string[];
+  request: {
+    method: string;
+    url: string;
+    query: { name: string; value: string }[];
+    headers: { name: string; value: string }[];
+    body: { type: string; content: string };
+  };
+  auth: { type: string; name?: string; username?: string };
+  pagination: {
+    type: string;
+    param?: string;
+    start?: number;
+    sizeParam?: string;
+    size?: number;
+    nextPath?: string;
+    maxPages?: number;
+  };
+  parse: { format: string; records: string };
+  mapping: MappingEntry[];
+  match: { by: string[] };
+  limits: { timeoutSeconds: number; maxBytes: number; minIntervalSeconds: number };
+};
+
+export type EditorMeta = {
+  schemaVersion: number;
+  placeholders: string[];
+  mappingFields: string[];
+  matchBy: string[];
+  authTypes: string[];
+  paginationTypes: string[];
+  parseFormats: string[];
+  bodyTypes: string[];
+  methods: string[];
+  languages: string[];
+  transforms: string[];
+  limits: Record<string, [number, number]>;
+  defaultLimits: Record<string, number>;
+  maxPages: number;
+  maxRecordsPerPage: number;
+  maxTotalRecords: number;
+  previewRecords: number;
+};
+
+export type EditorView = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  definition: DeclDefinition;
+  warnings: string[];
+  grants: { allowExternal: boolean; allowPrivate: boolean; hosts: string[]; host: string };
+  secretStatus: { slot: string; required: boolean; configured: boolean };
+  writesExternal: boolean;
+};
+
+export type ProbeResult = {
+  ok: boolean;
+  message?: string;
+  writesExternal: boolean;
+  warnings: string[];
+  httpStatus?: number;
+  durationMs?: number;
+  bytes?: number;
+  pages?: number;
+  headers?: Record<string, string>;
+  recordsFound?: number;
+  records?: { index: number; fields: Record<string, Record<string, string>> }[];
+  fieldHints?: string[];
+  fieldsMapped?: Record<string, number>;
+};
+
+export type OrphanItem = { sourceId: string; count: number; label: string };
+

@@ -7,6 +7,7 @@ import SeriesList from "./pages/SeriesList";
 import SeriesDetail from "./pages/SeriesDetail";
 import Missing from "./pages/Missing";
 import Sources from "./pages/Sources";
+import SourceEditor from "./pages/SourceEditor";
 import Tickets from "./pages/Tickets";
 import TicketDetail from "./pages/TicketDetail";
 import Actions from "./pages/Actions";
@@ -31,6 +32,9 @@ function renderRoute(path: string) {
   if (seriesMatch) return <SeriesDetail id={Number(seriesMatch[1])} />;
   const ticketMatch = /^\/tickets\/(\d+)$/.exec(path);
   if (ticketMatch) return <TicketDetail id={Number(ticketMatch[1])} />;
+  if (path === "/quellen/neu") return <SourceEditor id={null} />;
+  const sourceMatch = /^\/quellen\/([a-z0-9-]+)$/.exec(path);
+  if (sourceMatch) return <SourceEditor id={sourceMatch[1]} />;
   switch (path) {
     case "/":
       return <Overview />;

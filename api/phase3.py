@@ -217,8 +217,23 @@ def _action_execute(handler, plugin_key, body):
         return _error(handler, 502, "action_result_unknown", "Ausfuehrungsergebnis unklar; bitte Ticket beim Anbieter pruefen. Es wird nicht automatisch wiederholt.")
 
 
+def _known_source(item):
+    """Builtin-Quellen oder deklarative Quellen (Quellen-Editor, F.5)."""
+    if not isinstance(item, str):
+        return False
+    if item in BUILTIN_SOURCES:
+        return True
+    if not item.startswith("decl-"):
+        return False
+    from api.sources_editor import is_declarative
+    return is_declarative(item)
+
+
 def dispatch_phase3(handler, method, path, body=None):
     method = method.upper()
+    from api.sources_editor import dispatch_sources_editor
+    if dispatch_sources_editor(handler, method, path, body):
+        return True
     if method == "GET":
         if path == "/api/v1/tickets":
             return _reply(handler, 200, {"items": _ticket_list()})
@@ -266,7 +281,7 @@ def dispatch_phase3(handler, method, path, body=None):
             if not isinstance(body, dict) or set(body) - {"sources", "season"}:
                 return _error(handler, 400, "invalid_request", "Erwartet wird sources? und season?.")
             sources = body.get("sources")
-            if sources is not None and (not isinstance(sources, list) or any(item not in BUILTIN_SOURCES for item in sources)):
+            if sources is not None and (not isinstance(sources, list) or not all(_known_source(item) for item in sources)):
                 return _error(handler, 400, "invalid_sources", "sources muss eine Liste bekannter Quell-IDs sein.")
             season = body.get("season")
             if season is not None and (not isinstance(season, int) or isinstance(season, bool) or season < 0):
@@ -280,7 +295,7 @@ def dispatch_phase3(handler, method, path, body=None):
                     return _error(handler, 404, "series_not_found", "Serie nicht im Sonarr-Bestand gefunden.")
                 selected = sources if sources is not None else [item["id"] for item in _db_rows(
                     "SELECT id FROM source_config WHERE enabled=1 ORDER BY id")
-                    if item["id"] in BUILTIN_SOURCES and item["id"] != "deepl"]
+                    if (item["id"] in BUILTIN_SOURCES and item["id"] != "deepl") or item["id"].startswith("decl-")]
                 if "deepl" in selected:
                     return _error(handler, 400, "derived_source_only", "DeepL ist eine abgeleitete Quelle und wird nur aus Kandidaten gespeist.")
                 if set(selected) == set(("mediathek", "tmdb", "fernsehserien")):
