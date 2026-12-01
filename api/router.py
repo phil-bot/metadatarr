@@ -310,6 +310,9 @@ def dispatch(handler, method, path):
         from api.phase3 import dispatch_phase3
         if dispatch_phase3(handler, method, path, body):
             return True
+        from api.phase7 import dispatch_phase7
+        if dispatch_phase7(handler, method, path, body):
+            return True
         if method != "PUT":
             known = (path in {"/api/v1/target-languages", "/api/v1/placeholder-rules"} or
                      bool(re.fullmatch(r"/api/v1/series/\d+/target-languages", path)))
