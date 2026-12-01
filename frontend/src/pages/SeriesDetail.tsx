@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { apiWrite, errorMessage } from "../lib/api";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { apiGet, apiWrite, errorMessage } from "../lib/api";
 import { airState, deDate, episodeCode, langLabel, parseLanguages, describeCount } from "../lib/format";
 import { episodeState, seasonGapCount, seriesGapCount, useInventory } from "../lib/inventory";
 import { navigate } from "../lib/router";
@@ -117,10 +117,14 @@ export default function SeriesDetail({ id }: { id: number }) {
         <TargetForm seriesId={series.id} current={targets} onSaved={inv.reload} />
       </section>
 
-      <p className="small mut">
-        Vorschläge und Belege werden in dieser Oberfläche noch nicht angezeigt.{" "}
-        <a href={`/series/${series.id}/staffel`}>Vorschlagsliste in der bisherigen Ansicht öffnen</a>.
-      </p>
+      <section className="panel">
+        <h2>Vorschläge</h2>
+        <SuggestionPanel
+          seriesId={series.id}
+          seasons={seasons.map((item) => item.seasonNumber)}
+          initialSeason={season?.seasonNumber ?? null}
+        />
+      </section>
     </>
   );
 }
@@ -313,3 +317,323 @@ function TargetForm({ seriesId, current, onSaved }: { seriesId: number; current:
     </form>
   );
 }
+
+type SuggestionState = "offen" | "markiert" | "imTicket" | "verworfen";
+
+type Suggestion = {
+  id: number;
+  season: number;
+  episode: number;
+  status: SuggestionState;
+  marked: boolean;
+  level: string;
+  source: string;
+  channel: string;
+  titleDe: string;
+  titleEn: string;
+  description: string;
+  hint: string;
+  link: string;
+  orphan: boolean;
+  tickets: { id: number; language: string }[];
+};
+
+type SuggestionList = {
+  counts: Record<SuggestionState, number>;
+  items: Suggestion[];
+};
+
+const STATE_LABEL: Record<SuggestionState, string> = {
+  offen: "offen",
+  markiert: "markiert",
+  imTicket: "im Ticket",
+  verworfen: "verworfen",
+};
+
+function suggestionQuery(season: string): string {
+  return season === "alle" ? "" : `?season=${encodeURIComponent(season)}`;
+}
+
+function SuggestionPanel({
+  seriesId,
+  seasons,
+  initialSeason,
+}: {
+  seriesId: number;
+  seasons: number[];
+  initialSeason: number | null;
+}) {
+  const [season, setSeason] = useState<string>(initialSeason === null ? "alle" : String(initialSeason));
+  const [list, setList] = useState<SuggestionList | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(null);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [diag, setDiag] = useState<Msg | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    apiGet<SuggestionList>(`/api/v1/series/${seriesId}/suggestions${suggestionQuery(season)}`)
+      .then((data) => {
+        if (active) setList(data);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [seriesId, season]);
+
+  const refresh = async () => {
+    try {
+      setList(await apiGet<SuggestionList>(`/api/v1/series/${seriesId}/suggestions${suggestionQuery(season)}`));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  };
+
+  const act = async (item: Suggestion, action: "toggle" | "discard" | "reopen") => {
+    setBusyId(item.id);
+    setMsg(null);
+    try {
+      await apiWrite("POST", `/api/v1/suggestions/${item.id}/state`, { action });
+      await refresh();
+    } catch (cause) {
+      setMsg({ tone: "error", text: errorMessage(cause) });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Der Server verlangt eine Staffel; ohne Auswahl bleibt der Knopf deaktiviert.
+  const acceptHigh = async () => {
+    if (season === "alle") return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const result = await apiWrite<{ marked: number; writesExternal: boolean }>(
+        "POST",
+        `/api/v1/series/${seriesId}/accept-high`,
+        { season: Number(season) },
+      );
+      const note = result.writesExternal ? "" : " Nichts wurde an Quellen oder TVDB geschrieben.";
+      setMsg({ tone: "ok", text: `${result.marked} hohe Vorschläge markiert.${note}` });
+      await refresh();
+    } catch (cause) {
+      setMsg({ tone: "error", text: errorMessage(cause) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Bereinigung wirkt auf die ganze Serie, nicht nur auf die gewählte Staffel.
+  const cleanup = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const result = await apiWrite<{ deleted: number }>("POST", `/api/v1/series/${seriesId}/orphans/cleanup`, {
+        confirm: true,
+      });
+      setMsg({ tone: "ok", text: `${result.deleted} verwaiste Vorschläge entfernt.` });
+      setConfirmCleanup(false);
+      await refresh();
+    } catch (cause) {
+      setMsg({ tone: "error", text: errorMessage(cause) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const diagnose = async () => {
+    setBusy(true);
+    setDiag(null);
+    try {
+      const result = await apiWrite<{ ok: boolean; message: string; seriesTotal?: number }>(
+        "POST",
+        "/api/v1/diagnostics/sonarr",
+        {},
+      );
+      const extra = result.ok && result.seriesTotal !== undefined ? ` Serien in Sonarr: ${result.seriesTotal}.` : "";
+      setDiag({ tone: result.ok ? "ok" : "error", text: `${result.message}${extra}` });
+    } catch (cause) {
+      setDiag({ tone: "error", text: errorMessage(cause) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const counts = list?.counts;
+
+  return (
+    <>
+      <div className="row-actions">
+        <label className="field">
+          <span>Staffel</span>
+          <select value={season} onChange={(event) => setSeason(event.target.value)}>
+            <option value="alle">Alle Staffeln</option>
+            {seasons.map((number) => (
+              <option key={number} value={String(number)}>
+                {number === 0 ? "Specials" : `Staffel ${number}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {error && <Notice tone="error">{error}</Notice>}
+      {msg && <Notice tone={msg.tone === "ok" ? "ok" : "error"}>{msg.text}</Notice>}
+      {loading && !list && <Loading label="Vorschläge werden geladen …" />}
+
+      {list && counts && (
+        <>
+          <p className="small">
+            offen {counts.offen} · markiert {counts.markiert} · im Ticket {counts.imTicket} · verworfen {counts.verworfen}
+          </p>
+
+          <div className="row-actions">
+            <button type="button" className="btn" disabled={busy || season === "alle"} onClick={acceptHigh}>
+              Alle hohen markieren
+            </button>
+            {season === "alle" && <span className="small mut">Für „Alle hohen markieren“ zuerst eine Staffel wählen.</span>}
+            {season !== "alle" && (
+              <a className="btn quiet" href={`/api/v1/series/${seriesId}/seasons/${season}/report.csv`} download>
+                CSV exportieren
+              </a>
+            )}
+          </div>
+
+          {list.items.length === 0 ? (
+            <Empty>Keine Vorschläge für diese Auswahl.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Folge</th>
+                    <th scope="col">Vorschlag</th>
+                    <th scope="col">Quelle</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Aktion</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.items.map((item) => {
+                    const code = episodeCode(item.season, item.episode);
+                    const rowBusy = busy || busyId === item.id;
+                    const locked = item.status === "imTicket";
+                    return (
+                      <tr key={item.id}>
+                        <td data-label="Folge">
+                          <span className="code">{code}</span>
+                        </td>
+                        <td data-label="Vorschlag">
+                          <div className="cell-value">{item.titleDe || <span className="mut">(ohne deutschen Titel)</span>}</div>
+                          {item.titleEn && <div className="small">{item.titleEn}</div>}
+                          {item.description && <div className="small">{item.description}</div>}
+                          {item.hint && <div className="small mut">{item.hint}</div>}
+                        </td>
+                        <td data-label="Quelle">
+                          <div>
+                            {item.source}
+                            {item.channel ? ` · ${item.channel}` : ""}
+                          </div>
+                          <div className="small">Stufe {item.level}</div>
+                          {item.orphan && <div className="small">Quelle nicht mehr vorhanden</div>}
+                          {item.link && (
+                            <a href={item.link} target="_blank" rel="noreferrer noopener" className="small">
+                              Quelle öffnen
+                            </a>
+                          )}
+                        </td>
+                        <td data-label="Status">
+                          <Chip tone={item.status === "markiert" ? "busy" : ""}>{STATE_LABEL[item.status]}</Chip>
+                          {item.tickets.length > 0 && (
+                            <div className="small">Ticket {item.tickets.map((ticket) => `#${ticket.id}`).join(", ")}</div>
+                          )}
+                        </td>
+                        <td data-label="Aktion">
+                          <div className="row-actions">
+                            {item.status === "verworfen" ? (
+                              <button
+                                type="button"
+                                className="btn quiet"
+                                disabled={rowBusy}
+                                aria-label={`${code} wieder öffnen`}
+                                onClick={() => act(item, "reopen")}
+                              >
+                                Wieder öffnen
+                              </button>
+                            ) : (
+                              <>
+                                {!item.orphan && (
+                                  <button
+                                    type="button"
+                                    className="btn quiet"
+                                    disabled={rowBusy || locked}
+                                    aria-label={`${code} Haken ${item.marked ? "entfernen" : "setzen"}`}
+                                    onClick={() => act(item, "toggle")}
+                                  >
+                                    {item.marked ? "Haken entfernen" : "Haken setzen"}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn quiet"
+                                  disabled={rowBusy || locked}
+                                  aria-label={`${code} verwerfen`}
+                                  onClick={() => act(item, "discard")}
+                                >
+                                  Verwerfen
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="stack">
+            <h3>Verwaiste Vorschläge bereinigen</h3>
+            <p className="small">
+              Entfernt Vorschläge, deren Quelle nicht mehr existiert und die nicht geschützt sind. Die Bereinigung gilt für die ganze Serie, nicht nur für die gewählte Staffel.
+            </p>
+            <label>
+              <input type="checkbox" checked={confirmCleanup} onChange={(event) => setConfirmCleanup(event.target.checked)} />{" "}
+              Ich bestätige das Entfernen verwaister Vorschläge dieser Serie
+            </label>
+            <div className="row-actions">
+              <button type="button" className="btn" disabled={busy || !confirmCleanup} onClick={cleanup}>
+                Verwaiste Vorschläge bereinigen
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      <div className="stack">
+        <h3>Sonarr-Verbindung prüfen</h3>
+        <p className="small">Liest nur den Bestand aus Sonarr (GET). Es wird nichts geschrieben.</p>
+        <div className="row-actions">
+          <button type="button" className="btn quiet" disabled={busy} onClick={diagnose}>
+            Verbindung prüfen
+          </button>
+        </div>
+        {diag && <Notice tone={diag.tone === "ok" ? "ok" : "error"}>{diag.text}</Notice>}
+      </div>
+    </>
+  );
+}
+

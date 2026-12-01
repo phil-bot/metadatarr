@@ -279,6 +279,9 @@ def dispatch(handler, method, path):
         from api.phase3 import dispatch_phase3
         if dispatch_phase3(handler, method, path):
             return True
+        from api.phase7 import dispatch_phase7
+        if dispatch_phase7(handler, method, path):
+            return True
         if path == "/api/v1/series":
             return _read_inventory(handler)
         if path == "/api/v1/target-languages":

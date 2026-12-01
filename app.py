@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer
 from config import NIGHTLY_HOUR, NIGHTLY_SEARCH, PORT, SONARR_URL
 from nachtlauf import nightly_loop
 from speicher import init_db
-from web import Handler
+from server import Handler
 
 
 def main():

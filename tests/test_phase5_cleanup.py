@@ -103,29 +103,3 @@ class CleanupTests(RegressionBase):
         self.assertEqual(count("SELECT COUNT(*) FROM audit_event WHERE action = ?", (AUDIT,)), 1)
 
 
-class CleanupUiTests(RegressionBase):
-    def add_synced(self, source, episode):
-        sug = self.add(source, episode)
-        sync_suggestion(sug)
-        return sug
-
-    def test_button_only_with_orphans_and_requires_confirmation_field(self):
-        from web import season_bars
-        _, bottom = season_bars(SERIES, [SEASON], SEASON, 0, 0, {"de": 0, "en": 0})
-        self.assertNotIn("verwaiste-bereinigen", bottom)
-        self.add_synced(GONE, 14)
-        _, bottom = season_bars(SERIES, [SEASON], SEASON, 0, 0, {"de": 0, "en": 0})
-        self.assertIn(f"/series/{SERIES}/verwaiste-bereinigen?staffel={SEASON}", bottom)
-        self.assertIn("name='bestaetigt' value='ja'", bottom)
-        self.assertIn("Verwaiste entfernen (1)", bottom)
-
-    def test_result_text_names_what_is_kept(self):
-        from web import orphan_result_text
-        self.assertEqual(
-            orphan_result_text({"geloescht": 0, "im_ticket": 0, "bearbeitet": 0, "verweis": 0}),
-            "Keine Vorschläge gelöschter Quellen zum Entfernen.",
-        )
-        self.assertEqual(
-            orphan_result_text({"geloescht": 2, "im_ticket": 1, "bearbeitet": 0, "verweis": 1}),
-            "2 Vorschläge gelöschter Quellen entfernt. Behalten: 1 in einem Ticket, 1 wegen Verweisen.",
-        )

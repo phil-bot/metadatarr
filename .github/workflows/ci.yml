@@ -83,16 +83,13 @@ jobs:
       - name: Check Python syntax
         run: >-
           python -m py_compile app.py config.py nachtlauf.py quellen.py sonarr.py
-          speicher.py test_tba.py ticket.py tvdb.py ui.py vorschlaege.py web.py
+          speicher.py ticket.py tvdb.py ui.py vorschlaege.py server.py
           core/migrations.py core/audit.py net/http_client.py net/redaction.py net/secrets.py
           plugins/registry.py api/router.py tests/test_phase1.py
           scripts/db_inspect.py scripts/sonarr_probe.py
 
       - name: Run Phase 1 backend tests
         run: python -m unittest discover -s tests -v
-
-      - name: Run legacy regression suite
-        run: python test_tba.py
 
       - name: Build Docker image (no push)
         run: docker build --tag metadatarr:ci .
